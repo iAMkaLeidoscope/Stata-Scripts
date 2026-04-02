@@ -1,0 +1,143 @@
+// Title: Price changes to be updated into NS
+// Owner: Kyle Laxamana
+// Last Change: 10/23/2024 - Kyle Laxamana
+// Previous Code didn't include ClearanceCenterPrice and I would like to clean/modify the old code
+
+*import the original from the vendor- before importing, remove any random header or blank columns*
+*your top row should be the column names: SKU | DealerNet | IMAP *
+*import excel with full file name and name of sheet*
+import excel "C:\Users\klaxamana\Files To-Do\Craftmade_PriceUpdate.xlsx", sheet("Sheet1") firstrow allstring
+browse
+
+rename SKU name
+
+*dropping blank names bc people cant be trusted*
+drop if name == ""
+
+*replace name names to remove weird characters - if there are more " " than "--", rerun the "--".*
+replace name = subinstr(name, "/", "-", .)
+replace name = subinstr(name, "'", "", .)
+replace name = subinstr(name, " ", "-", .)
+replace name = subinstr(name, "+", "-", .)
+replace name = subinstr(name, ":", "-", .)
+replace name = subinstr(name, "(", "-", .)
+replace name = subinstr(name, ")", "-", .)
+replace name = subinstr(name, "--", "-", .)
+replace name = subinstr(name, ".", "-", .)
+replace name = subinstr(name, "*", "", .)
+replace name = subinstr(name, "_", "", .)
+
+
+*add suffix to vendor name (string) *
+replace name = name + "-294C"
+
+*calculate cost with discount- have to make it numeric and then multiply it with 1-discount*
+*confirm discount from financial tab of vendor record - rename is needed if there is an original column named DN*
+
+generate cost = DealerNet
+destring IMAP, replace
+replace cost = subinstr(cost,"$","",.)
+destring cost, replace
+
+*for cost with NO discount*
+generate PL_cost = cost
+replace PL_cost = round(PL_cost,0.01)
+
+*for cost WITH a discount*
+gen PL_cost = cost * .90
+replace PL_cost = round(PL_cost,0.01)
+
+* generate LOL_cost column *
+gen LOL_cost = PL_cost
+
+
+*Update DN & ClearanceCenterPrice in Netsuite*
+generate DN = DealerNet
+destring DN, replace
+gen ClearanceCenterPrice = DN*1.5
+replace ClearanceCenterPrice = round(ClearanceCenterPrice, 1)
+
+
+*update price*
+replace IMAP = "0" if IMAP == ""
+* run line 91 by itself first, if error says type mismatch run the following *
+destring IMAP, replace
+gen price = IMAP
+replace price = DN * 2 if IMAP == 0
+replace price = round(price, 0.01)
+sort price
+drop if	price == 0
+
+
+*add vendor name*
+gen vendor_name = "v5203"
+
+*use this line for WHOLESALE = RETAIL *
+gen wholesale_price = price
+
+*keep just what you need - top choice is wholesale = retail*
+order name PL_cost LOL_cost DN ClearanceCenterPrice price wholesale_price vendor_name
+
+
+
+*------------------*
+keep name - vendor_name
+
+
+
+*If wholesale is not retail then use below
+{
+*USE THIS CODE IF YOU NEED TO MERGE WHOLESALE - using "Retail Is Not Wholesale Brands - MLR"*
+duplicates drop name, force
+save price_change, replace
+
+*import wholesale list*
+import excel "C:\Users\klaxamana\OneDrive - PROGRESSIVE LIGHTING\Desktop\Files To-Do\List Of Wholesale Items_7.23.2024.xlsx", sheet("Sheet1") firstrow allstring clear
+
+rename Name name
+keep name 
+
+*merge against the current price update list*
+merge 1:1 name using price_change
+
+*drop if not in price change file (only in wholesale file)*
+drop if _merge == 1
+
+*create wholesale from file*
+gen wholesale_price = price if _merge == 2
+replace wholesale_price = price * .93 if _merge == 3
+
+drop _merge
+
+replace wholesale_price = round(wholesale_price,0.01)
+
+**REORDER & ONLY KEEP WHAT YOU NEED**
+order name UPC PL_cost LOL_cost DN price wholesale_price vendor_name
+keep name - vendor_name
+
+}
+
+*Cash and Trade = NO (see vendors below) *
+* Aladdin, American Lighting, Bulbrite, Dyconn, Halco, Kidde, Legrand, Nora Lighting, Satco/Nuvo *
+* Savoy - if Fans with DN < $225 and store disco items
+generate trade = "No"
+generate cash = "No"
+
+generate trade = "Yes"
+generate cash = "Yes"
+
+*Mark as discontinued if necessary*
+generate vendor_discontinued = "Yes"
+
+*Generate the Buyer field by choosing one below*
+generate buyer = "Adrian Thompson"
+generate buyer = "Amanda Rainey"
+generate buyer = "Amoreena Olah"
+generate buyer = "Holli Valentine"
+generate buyer = "Penny Dunham"
+
+*IF YOU ARE DONE - export your file and load into netsuite!*
+export delimited using "C:\Users\klaxamana\Price Updates to Load\Craftmade_PriceUpdate_3.12.26.csv", replace
+*YOU ARE DONE!!! Open CSV, fix numbers, save and load!*
+
+clear
