@@ -1,0 +1,95 @@
+// Use this code to add items from Data 52 //
+// Use the following Data 52 Format: New Item Add for NS - KL //
+
+*import file*
+import excel "C:\Users\klaxamana\Files To-Do\MFF_ToAdd.xlsx", sheet("Sheet1") firstrow allstring
+edit
+drop if missing(Active)
+
+*Update SKU to NS Item Number*
+*clean up any character symbols that are not a dash*
+gen Name = SKU + "-348W"
+replace Name = subinstr(Name, "/", "-", .)
+replace Name = subinstr(Name, ".", "-", .)
+replace Name = subinstr(Name, "'", "", .)
+replace Name = subinstr(Name, " ", "-", .)
+replace Name = subinstr(Name, "+", "-", .)
+replace Name = subinstr(Name, ":", "-", .)
+replace Name = subinstr(Name, "(", "-", .)
+replace Name = subinstr(Name, ")", "-", .)
+replace Name = subinstr(Name, "--", "-", .)
+replace Name = subinstr(Name, "_", "-", .)
+
+*Rename Product Description*
+replace ProductDescription = subinstr(ProductDescription, " ONE ", " 1-", .)
+replace ProductDescription = subinstr(ProductDescription, " TWO ", " 2-", .)
+replace ProductDescription = subinstr(ProductDescription, " THREE ", " 3-", .)
+replace ProductDescription = subinstr(ProductDescription, " FOUR ", " 4-", .)
+replace ProductDescription = subinstr(ProductDescription, " FIVE ", " 5-", .)
+replace ProductDescription = subinstr(ProductDescription, " SIX ", " 6-", .)
+replace ProductDescription = subinstr(ProductDescription, " SEVEN ", " 7-", .)
+replace ProductDescription = subinstr(ProductDescription, " EIGHT ", " 8-", .)
+replace ProductDescription = subinstr(ProductDescription,  " NINE ", " 9-", .)
+replace ProductDescription = subinstr(ProductDescription,  " TEN ", " 10-", .)
+
+*Rename Columns and match the Vendor # to vendor1_name field*
+gen UPCCode = UPC
+gen displayname = ProductDescription
+replace displayname = trim(displayname)
+generate vendorname = SKU
+gen item_height = Height
+gen item_length = Length
+gen item_width = Width
+gen item_depth = Extension
+gen pack_height = Carton1Height
+gen pack_depth = Carton1Width
+gen pack_length = Carton1Length
+gen weight = NetWeight
+gen pack_weight = GrossWeight
+gen finish = strupper(Finish)
+gen glass1 = Glass
+gen item_image_url = ImageURL
+gen wet_damp_location = Wet_Dry
+gen vendor1_name = "v2821"
+gen sets = "1"
+
+*Pricing**//Check Lights America for any notes on Cost. Check if Retail is IMAP or UMAP*
+gen DN = DealerNet
+destring DN, replace
+gen Retail = IMAP
+destring Retail, replace
+replace Retail = DN*2 if IMAP == ""
+gen Online = Retail
+gen Wholesale = Retail
+
+*make sure cost has discount if applicable**//DOUBLE CHECK ITEMS WITH DIFFERENT LO AND PL COSTS OR DISCOUNTS*
+gen Cost = DN * .90
+gen ClearanceCenterPrice = DN*1.5
+replace ClearanceCenterPrice = round(ClearanceCenterPrice, 1)
+gen vendor1_purchaseprice = Cost
+gen LOL_cost = Cost
+gen PL_cost = Cost
+
+*reorder/keep*
+order Name - PL_cost
+keep Name - PL_cost
+drop if missing(DN) | missing(Retail)
+
+*Check Other Notes - Cash and Trade is always "Yes" unless cheet sheet says "No"*
+generate cash = "No"
+generate trade = "No"
+
+generate cash = "Yes"
+generate trade = "Yes"
+
+*Add Buyer*
+generate buyer = "Adrian Thompson"
+generate buyer = "Amanda Rainey"
+generate buyer = "Amoreena Olah"
+generate buyer = "Holli Valentine"
+generate buyer = "Penny Dunham"
+
+*Save*
+export delimited using "C:\Users\klaxamana\New Items to Load\New_MFF_3.12.26.csv", replace
+
+clear
